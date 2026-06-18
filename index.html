@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>教室QR出席</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', sans-serif;
+    background: #0f0f13;
+    color: #e8e8f0;
+    min-height: 100vh;
+    padding: 32px 20px 48px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 40px;
+  }
+
+  header h1 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #a0a0c0;
+  }
+
+  header p {
+    font-size: 0.78rem;
+    color: #555570;
+    margin-top: 6px;
+    letter-spacing: 0.05em;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 20px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+
+  .card {
+    background: #16161e;
+    border: 1px solid #2a2a3a;
+    border-radius: 14px;
+    overflow: hidden;
+    transition: border-color 0.2s, transform 0.15s;
+    cursor: pointer;
+  }
+
+  .card:hover {
+    border-color: #5555aa;
+    transform: translateY(-2px);
+  }
+
+  .card.has-image {
+    border-color: #3a3a6a;
+  }
+
+  /* QRエリア */
+  .qr-zone {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #0c0c12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  .qr-zone img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    padding: 12px;
+    display: block;
+  }
+
+  .qr-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .qr-placeholder svg {
+    opacity: 0.25;
+  }
+
+  .qr-placeholder span {
+    font-size: 0.72rem;
+    color: #444460;
+    letter-spacing: 0.08em;
+  }
+
+  /* タップしたとき光る */
+  .qr-zone:active {
+    background: #1a1a28;
+  }
+
+  /* オーバーレイ（ホバー時） */
+  .qr-zone::after {
+    content: '画像を変更';
+    position: absolute;
+    inset: 0;
+    background: rgba(40, 40, 80, 0.82);
+    color: #c0c0ff;
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .card.has-image .qr-zone:hover::after {
+    opacity: 1;
+  }
+
+  .card-footer {
+    padding: 10px 14px 12px;
+    border-top: 1px solid #1e1e2e;
+  }
+
+  .room-label {
+    font-size: 0.7rem;
+    color: #555570;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .room-name-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .room-name {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid #2a2a3a;
+    color: #e0e0f0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 3px 0;
+    outline: none;
+    transition: border-color 0.2s;
+    font-family: inherit;
+    width: 100%;
+  }
+
+  .room-name::placeholder {
+    color: #333348;
+    font-weight: 400;
+  }
+
+  .room-name:focus {
+    border-bottom-color: #6666cc;
+  }
+
+  /* 削除ボタン */
+  .delete-btn {
+    background: none;
+    border: none;
+    color: #333348;
+    cursor: pointer;
+    padding: 2px;
+    line-height: 1;
+    transition: color 0.2s;
+    flex-shrink: 0;
+    font-size: 1rem;
+  }
+
+  .delete-btn:hover {
+    color: #cc4444;
+  }
+
+  /* QRコードをタップして開くボタン */
+  .open-btn {
+    display: block;
+    margin: 8px 14px 0;
+    width: calc(100% - 28px);
+    padding: 7px;
+    background: #1e1e30;
+    border: 1px solid #2e2e50;
+    border-radius: 8px;
+    color: #8888cc;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    text-align: center;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.15s, color 0.15s;
+    display: none;
+  }
+
+  .open-btn:hover {
+    background: #252540;
+    color: #aaaaff;
+  }
+
+  .card.has-image .open-btn {
+    display: block;
+  }
+
+  /* モーダル（QR拡大） */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.88);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .modal-overlay.open {
+    display: flex;
+  }
+
+  .modal-box {
+    background: #10101a;
+    border: 1px solid #3a3a6a;
+    border-radius: 18px;
+    padding: 20px;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+  }
+
+  .modal-box img {
+    width: 100%;
+    border-radius: 10px;
+    margin-bottom: 14px;
+  }
+
+  .modal-room-name {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #c0c0ff;
+    margin-bottom: 16px;
+    letter-spacing: 0.06em;
+  }
+
+  .modal-close {
+    background: #1e1e30;
+    border: 1px solid #2e2e50;
+    border-radius: 8px;
+    color: #8888cc;
+    padding: 8px 24px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.82rem;
+    letter-spacing: 0.1em;
+    transition: background 0.15s;
+  }
+
+  .modal-close:hover {
+    background: #252540;
+  }
+
+  /* hidden file input */
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>教室 QR 出席</h1>
+  <p>各カードに QR 画像を登録 → タップで拡大表示</p>
+</header>
+
+<div class="grid" id="grid"></div>
+
+<!-- モーダル -->
+<div class="modal-overlay" id="modal" onclick="closeModal(event)">
+  <div class="modal-box">
+    <img id="modal-img" src="" alt="QR">
+    <div class="modal-room-name" id="modal-name"></div>
+    <button class="modal-close" onclick="closeModal()">閉じる</button>
+  </div>
+</div>
+
+<!-- 隠しファイル入力 -->
+<input type="file" id="file-input" accept="image/*">
+
+<script>
+  const STORAGE_KEY = 'qr_cards_v1';
+  const NUM_CARDS = 5;
+  let cards = [];
+  let editingIndex = null;
+
+  function loadCards() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) cards = JSON.parse(saved);
+    } catch(e) {}
+    while (cards.length < NUM_CARDS) {
+      cards.push({ name: '', imgData: null });
+    }
+    cards = cards.slice(0, NUM_CARDS);
+  }
+
+  function saveCards() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cards)); } catch(e) {}
+  }
+
+  function render() {
+    const grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    cards.forEach((card, i) => {
+      const el = document.createElement('div');
+      el.className = 'card' + (card.imgData ? ' has-image' : '');
+      el.innerHTML = `
+        <div class="qr-zone" onclick="handleQrClick(${i})">
+          ${card.imgData
+            ? `<img src="${card.imgData}" alt="QR">`
+            : `<div class="qr-placeholder">
+                <svg width="56" height="56" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="4" y="4" width="20" height="20" rx="2" stroke="#888" stroke-width="2" fill="none"/>
+                  <rect x="9" y="9" width="10" height="10" fill="#888"/>
+                  <rect x="32" y="4" width="20" height="20" rx="2" stroke="#888" stroke-width="2" fill="none"/>
+                  <rect x="37" y="9" width="10" height="10" fill="#888"/>
+                  <rect x="4" y="32" width="20" height="20" rx="2" stroke="#888" stroke-width="2" fill="none"/>
+                  <rect x="9" y="37" width="10" height="10" fill="#888"/>
+                  <rect x="32" y="32" width="6" height="6" fill="#888"/>
+                  <rect x="42" y="32" width="6" height="6" fill="#888"/>
+                  <rect x="32" y="42" width="6" height="6" fill="#888"/>
+                  <rect x="42" y="42" width="6" height="6" fill="#888"/>
+                </svg>
+                <span>タップして画像を追加</span>
+              </div>`
+          }
+        </div>
+        <div class="card-footer">
+          <div class="room-label">教室名</div>
+          <div class="room-name-wrap">
+            <input class="room-name" type="text" placeholder="例：301教室"
+              value="${escapeAttr(card.name)}"
+              oninput="updateName(${i}, this.value)">
+            ${card.imgData ? `<button class="delete-btn" onclick="deleteCard(${i})" title="削除">✕</button>` : ''}
+          </div>
+        </div>
+        ${card.imgData ? `<button class="open-btn" onclick="openModal(${i})">QR を拡大表示</button>` : ''}
+        <div style="height:12px"></div>
+      `;
+      grid.appendChild(el);
+    });
+  }
+
+  function escapeAttr(str) {
+    return (str || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  }
+
+  function handleQrClick(i) {
+    if (cards[i].imgData) {
+      openModal(i);
+    } else {
+      editingIndex = i;
+      document.getElementById('file-input').value = '';
+      document.getElementById('file-input').click();
+    }
+  }
+
+  function updateName(i, val) {
+    cards[i].name = val;
+    saveCards();
+  }
+
+  function deleteCard(i) {
+    cards[i].imgData = null;
+    saveCards();
+    render();
+  }
+
+  document.getElementById('file-input').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file || editingIndex === null) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      cards[editingIndex].imgData = ev.target.result;
+      saveCards();
+      render();
+      editingIndex = null;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  function openModal(i) {
+    document.getElementById('modal-img').src = cards[i].imgData;
+    document.getElementById('modal-name').textContent = cards[i].name || `教室 ${i+1}`;
+    document.getElementById('modal').classList.add('open');
+  }
+
+  function closeModal(e) {
+    if (!e || e.target === document.getElementById('modal') || e.currentTarget.tagName === 'BUTTON') {
+      document.getElementById('modal').classList.remove('open');
+    }
+  }
+
+  loadCards();
+  render();
+</script>
+</body>
+</html>
